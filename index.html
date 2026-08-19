@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>情侣游戏转盘</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(160deg, #e0f7fa 0%, #b3e5fc 40%, #81d4fa 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            color: #0277bd;
+            margin-bottom: 10px;
+            text-align: center;
+            text-shadow: 0 2px 4px rgba(255,255,255,0.8);
+        }
+
+        .subtitle {
+            font-size: 0.9rem;
+            color: #0288d1;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .wheel-area {
+            position: relative;
+            width: min(85vw, 340px);
+            height: min(85vw, 340px);
+            margin: 0 auto;
+        }
+
+        /* 旋转容器 */
+        #wheel-rotator {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            will-change: transform;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-radius: 50%;
+            box-shadow: 0 0 0 6px #fff, 0 8px 25px rgba(2,119,189,0.3);
+        }
+
+        /* 中心按钮（作为指针，不随转盘旋转） */
+        .spin-btn {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 70px;
+            height: 70px;
+            background: #ffffff;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 0 0 4px #fff, 0 4px 12px rgba(0,0,0,0.25);
+            transition: transform 0.1s;
+            z-index: 10;
+            font-weight: bold;
+            color: #0277bd;
+            font-size: 1rem;
+            letter-spacing: 1px;
+        }
+
+        .spin-btn:active {
+            transform: translate(-50%, -50%) scale(0.92);
+        }
+
+        .spin-btn .arrow {
+            width: 0;
+            height: 0;
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+            border-bottom: 12px solid #0288d1;
+            margin-bottom: 4px;
+        }
+
+        .history-section {
+            width: min(85vw, 340px);
+            margin-top: 25px;
+            background: rgba(255,255,255,0.7);
+            border-radius: 16px;
+            padding: 12px 15px;
+            max-height: 200px;
+            overflow-y: auto;
+            box-shadow: 0 4px 12px rgba(2,119,189,0.15);
+        }
+
+        .history-title {
+            font-size: 1rem;
+            font-weight: bold;
+            color: #01579b;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .history-item {
+            font-size: 0.85rem;
+            color: #333;
+            padding: 6px 0;
+            border-bottom: 1px dashed rgba(2,119,189,0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        .history-time {
+            color: #888;
+            font-size: 0.75rem;
+            white-space: nowrap;
+            margin-left: 10px;
+        }
+
+        /* 弹窗 */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: #fff;
+            border-radius: 20px;
+            padding: 30px 20px;
+            width: min(90vw, 340px);
+            max-height: 70vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            text-align: center;
+            position: relative;
+            animation: pop 0.3s ease-out;
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0.7); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .modal .result-label {
+            font-size: 1.2rem;
+            color: #0277bd;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .modal .result-text {
+            font-size: 1.1rem;
+            color: #333;
+            line-height: 1.6;
+            word-break: break-word;
+            margin-bottom: 20px;
+        }
+
+        .modal .close-btn {
+            background: #0288d1;
+            color: #fff;
+            border: none;
+            padding: 10px 30px;
+            border-radius: 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .modal .close-btn:active {
+            background: #01579b;
+        }
+    </style>
+</head>
+<body>
+    <h1>✨ 情侣游戏转盘 ✨</h1>
+    <div class="subtitle">点击中心按钮，开始你们的专属挑战</div>
+
+    <div class="wheel-area">
+        <div id="wheel-rotator">
+            <canvas id="wheelCanvas" width="500" height="500"></canvas>
+        </div>
+        <div class="spin-btn" id="spinBtn">
+            <div class="arrow"></div>
+            <span>抽奖</span>
+        </div>
+    </div>
+
+    <div class="history-section" id="historySection">
+        <div class="history-title">📜 最近抽奖记录</div>
+        <div id="historyList"></div>
+    </div>
+
+    <!-- 弹窗 -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal">
+            <div class="result-label">🎉 恭喜抽中</div>
+            <div class="result-text" id="resultText"></div>
+            <button class="close-btn" id="closeModalBtn">知道了</button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 任务数据（来自 txt 文件） ====================
+        const tasks = [
+            'Challenge 1：两人用同一根吸管喝一杯饮料。',
+            'Challenge 2：互相拥抱，一起单脚站立30秒。',
+            'Challenge 3：用脚尖对脚尖，一起做下蹲起立。',
+            'Challenge 4：背对背挽手，一起弯腰捡起地上的东西。',
+            'Challenge 5：一人单脚站立，另一人扶着Ta保持平衡。',
+            'Challenge 6：嘴对嘴喂对方吃一块水果或零食。',
+            'Challenge 7：公主抱或背着对方走5步。',
+            'Challenge 8：单膝跪地，假装求婚说一句土味情话。',
+            'Truth 1：Ta做的哪件事让你最感动？',
+            'Truth 2：你幻想过和Ta的未来是什么样的？',
+            'Truth 3：你觉得Ta最吸引你的地方是什么？',
+            'Truth 4：你偷偷为Ta做过什么事但没说过？',
+            'Truth 5：你觉得自己在感情中做得不够好的是什么？',
+            'Truth 6：你希望你们的感情在哪些方面变得更好？',
+            'Truth 7：你和Ta之间最难忘的一次争吵是怎样的？',
+            'Truth 8：你觉得做什么事能让你们感情更好？',
+            'Truth 9：你希望Ta更关注你哪些方面？',
+            'Truth 10：互相说出对方三个优点。',
+            'Share 1：互相写下“我信任你，因为……”并交换。',
+            'Share 2：分享一个你曾经的失败经历，并说怎么走出来的。',
+            'Share 3：写下你的三个恐惧，和对方讨论。',
+            'Share 4：把一件你担心的事告诉对方，并请求一个承诺。',
+            'Share 5：坦白一件一直没敢告诉对方的小事。',
+            'Share 6：分享一个你现在感到不安的事，不加评判。',
+            'Share 7：一起回忆一次你们互相信任才度过的难关。',
+            'Share 8：分享你对你们关系的一个潜在担忧。',
+            'Share 9：把你的一个烦恼说出来，不寻求建议，只求倾听。',
+            'Share 10：说出对方改变你人生的一个瞬间。',
+            'Share 11：互相说三个对方让你心跳加速的瞬间。',
+            'Share 12：说出对方最吸引你的第一印象。',
+            'Question 1：你希望我更多地了解你哪一方面？',
+            'Question 2：你感觉最被我理解的时刻是什么？',
+            'Question 3：你感到最孤独的时候，你希望我做什么？',
+            'Question 4：你心中“安全感”的来源是什么？我如何能给你更多？',
+            'Question 5：你觉得我们之间最需要加强的部分是什么？',
+            'Question 6：你希望我怎样对待你的负面情绪？',
+            'Question 7：你觉得自己在关系中最需要改进的地方是什么？',
+            'Question 8：你心中“被尊重”的感觉来自哪些行为？',
+            'Question 9：你希望我如何更好地处理我们之间的分歧？',
+            'Question 10：如果明天是世界末日，今天想带对方去吃什么？',
+            'Promise 1：我承诺，今天会认真听你说话，不打断。',
+            'Promise 2：我承诺，下次吵架时先深呼吸再说话。',
+            'Promise 3：我承诺，会尊重你的私人时间不打扰。',
+            'Promise 4：我承诺，当你需要安慰时，先给拥抱再给建议。',
+            'Promise 5：我承诺，不会在生气时说出伤害你的话。',
+            'Promise 6：我承诺，会主动和你分享我的烦恼。',
+            'Promise 7：我承诺，每天睡前都会和你聊聊今天的心情。',
+            'Promise 8：我承诺，在你犯错时会先安慰而不是指责。',
+            'Promise 9：我承诺，会定期和你一起做未来规划。',
+            'Promise 10：我承诺，会永远把你放在未来的计划里。',
+            'Comfort 1：给对方一个长时间的拥抱，直到对方先松开。',
+            'Comfort 2：一边拥抱，一边轻轻拍打对方的背部。',
+            'Comfort 3：让对方靠在你胸前，听你的心跳声。',
+            'Comfort 4：用毯子或被子把两人裹在一起，静静靠着。',
+            'Comfort 5：用双手握住对方的双手，交换体温。',
+            'Comfort 6：为对方披上外套或毯子，说一句“我在这里”。',
+            'Comfort 7：帮对方整理头发或衣领，动作要慢。',
+            'Comfort 8：给对方涂护手霜，慢慢揉开。',
+            'Comfort 9：互相按摩肩膀3分钟。',
+            'Express 1：用“我感受到……”开头，描述今天的一个心情。',
+            'Express 2：用“我需要……”开头，说出一个你当下的需求。',
+            'Express 3：用“我希望我们……”开头，提出一个关系建议。',
+            'Express 4：用猜测对方感受的方式，问“你是不是觉得……”。',
+            'Express 5：用问句代替指责，比如“你怎么想”代替“你错了”。',
+            'Express 6：用“我注意到……”开头，描述一个客观事实。',
+            'Express 7：用“我不敢说，但其实……”来分享一个脆弱。',
+            'Express 8：用“你能告诉我更多吗？”来鼓励对方叙事。',
+            'Express 9：用“我欣赏你的……因为……”来赞美。',
+            'Express 10：用“你的意思是……”来复述确认。',
+            'Express 11：用对方家乡话说一句“我爱你”。',
+            'Express 12：闭上眼睛，同时说出对方今天的鞋子颜色。',
+            'Express 13：说出对方最近最爱吃的一道菜。',
+            'Express 14：模仿对方最常做的口头禅或小动作。',
+            'Express 15：在备忘录写下“明年今日要做的事”，截图设屏保。',
+            'Express 16：给对方起一个专属昵称，以后就这么叫。',
+            'Future 1：各自写下未来一年最想实现的三个个人目标。',
+            'Future 2：写下“我们共同想达到的一件事”并制定第一步。',
+            'Future 3：讨论五年后你们理想的生活状态是什么样的。',
+            'Future 4：写下你们在关系中都想要改进的一个方面。',
+            'Future 5：讨论未来可能遇到的困难，提前想应对策略。',
+            'Future 6：写下你最希望对方在你追求目标时如何支持你。',
+            'Future 7：讨论在关系中如何保持个人空间与亲密度的平衡。',
+            'Future 8：写下你们在关系中的“非谈判底线”。',
+            'Future 9：一起制定一个“紧急预案”，比如情绪低落时的应对。',
+            'Future 10：从今天的讨论中选一个目标，立刻开始第一步。',
+            'Intimate 1：把对方抱起来坐在自己腿上。',
+            'Intimate 2：从正面抱住对方，把脸埋在Ta的颈窝。',
+            'Intimate 3：把对方搂在怀里，轻轻拍Ta的背。',
+            'Intimate 4：与对方一起躺下，侧身拥抱。',
+            'Intimate 5：用尽全力拥抱对方，持续20秒。',
+            'Intimate 6：从侧面抱住对方，亲吻Ta的肩膀。',
+            'Intimate 7：面对面坐在对方腿上，搂住脖子。',
+            'Intimate 8：用嘴唇轻轻碰触对方的眉心。',
+            'Intimate 9：亲吻对方时把手放在Ta的胸口。',
+            'Intimate 10：用舌尖轻轻舔一下对方的嘴唇。',
+            'Intimate 11：亲吻对方的每根手指。',
+            'Intimate 12：用舌尖描绘对方的唇形。',
+            'Intimate 13：用嘴唇碰触对方的手腕内侧。',
+            'Intimate 14：亲吻对方的下巴。',
+            'Intimate 15：鼻尖对鼻尖，轻轻摩擦。',
+            'Intimate 16：亲吻对方的耳后。',
+            'Intimate 17：用一个深吻结束，双手捧住对方的脸。',
+            'Intimate 18：用嘴唇碰触对方的眼皮。',
+            'Intimate 19：从背后亲吻对方的头顶。',
+            'Intimate 20：亲吻对方时用手掌托住Ta的后颈。',
+            'Intimate 21：从额头一路吻到嘴唇。',
+            'Intimate 22：用拇指轻轻摩挲对方的下唇。',
+            'Intimate 23：拉着对方的手环绕自己的腰。',
+            'Intimate 24：用指尖轻轻划过对方的手臂，从手腕到肩膀。',
+            'Intimate 25：在对方背上用手指写情话，让Ta猜。',
+            'Intimate 26：闭上眼睛，让对方用嘴唇碰触你的脸颊。',
+            'Intimate 27：轻轻咬一下对方的指尖。',
+            'Intimate 28：说一句“我爱你”并用三种不同的语气。',
+            'Intimate 29：说一句只有你们俩懂的暗语或梗。',
+            'Intimate 30：在对方耳边说最私密的话。',
+            'Intimate 31：在对方耳边吹一口气，然后说句悄悄话。',
+            'Intimate 32：亲吻时轻轻咬一下Ta的舌尖。',
+            'Intimate 33：与对方十指紧扣，对视30秒不许笑。',
+            'Intimate 34：闭眼让对方喂你一颗糖或水果。',
+            'Intimate 35：与对方喝交杯酒（或水）。',
+            'Intimate 36：在镜子前从背后抱住对方，一起对视。',
+            'Intimate 37：用头发梢扫过对方的脸颊。',
+            'Intimate 38：抱着对方转一个圈。',
+            'Intimate 39：在对方背上用口红或手指画一颗心。',
+            'Intimate 40：让对方蒙住你的眼睛，然后自由发挥。',
+            'Intimate 41：十指相扣，保持1分钟不准松开。',
+            'Intimate 42：从背后环抱对方10秒钟。',
+            'Intimate 43：用指尖在对方手掌心画一颗心。',
+            'Intimate 44：额头贴额头，闭眼安静10秒钟。',
+            'Intimate 45：把对方按在墙上壁咚，说一句夸他的话。',
+            'Intimate 46：两人各戴一边耳机，一起听完一首歌，全程不准说话。'
+        ];
+
+        // ==================== 颜色（青蓝色调） ====================
+        const colors = [
+            '#4FC3F7', '#29B6F6', '#03A9F4', '#039BE5', '#0288D1',
+            '#0277BD', '#26C6DA', '#00BCD4', '#00ACC1', '#0097A7',
+            '#81D4FA', '#B3E5FC', '#80DEEA', '#B2EBF2', '#4DD0E1',
+            '#39A9DB', '#48B5D9', '#5BC0DE', '#6EC8E0', '#A0D8EF',
+            '#7FD8E8', '#66C2FF', '#3399CC', '#2E9BD1', '#3AA5E0'
+        ];
+
+        // ==================== DOM 元素 ====================
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const rotator = document.getElementById('wheel-rotator');
+        const spinBtn = document.getElementById('spinBtn');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const resultText = document.getElementById('resultText');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const historyList = document.getElementById('historyList');
+
+        // ==================== 变量 ====================
+        let currentRotation = 0;
+        let isSpinning = false;
+        const sectorAngle = 360 / tasks.length; // 每个扇区角度（度）
+        const animationDuration = 2000; // 旋转动画时长 2 秒
+
+        // ==================== 音效（Web Audio API） ====================
+        let audioCtx = null;
+
+        function getAudioContext() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            return audioCtx;
+        }
+
+        function playSpinSound() {
+            const ctx = getAudioContext();
+            const oscillator = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            oscillator.frequency.setValueAtTime(600, ctx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(900, ctx.currentTime + 0.15);
+            gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+            oscillator.start(ctx.currentTime);
+            oscillator.stop(ctx.currentTime + 0.2);
+        }
+
+        function playWinSound() {
+            const ctx = getAudioContext();
+            // 两个上升音符
+            const notes = [523.25, 659.25];
+            notes.forEach((freq, index) => {
+                const oscillator = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                oscillator.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(freq, ctx.currentTime + index * 0.15);
+                gainNode.gain.setValueAtTime(0.15, ctx.currentTime + index * 0.15);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + index * 0.15 + 0.3);
+                oscillator.start(ctx.currentTime + index * 0.15);
+                oscillator.stop(ctx.currentTime + index * 0.15 + 0.3);
+            });
+        }
+
+        // ==================== 绘制转盘 ====================
+        function drawWheel() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = canvas.width / 2 - 10;
+            const startAngle = -90 * Math.PI / 180; // 从顶部开始绘制
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < tasks.length; i++) {
+                const angle = (i * sectorAngle) * Math.PI / 180;
+                const nextAngle = ((i + 1) * sectorAngle) * Math.PI / 180;
+
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle + angle, startAngle + nextAngle);
+                ctx.closePath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fill();
+
+                // 描边，增强区分度
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            // 中心白色圆
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 50, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // ==================== 旋转动画 ====================
+        function spinWheel(targetIndex) {
+            // 计算目标角度：需要让第 targetIndex 个扇区的中心对准顶部（指针位置）
+            // 扇区中心角度 = (targetIndex + 0.5) * sectorAngle 度，从顶部顺时针
+            // 我们希望旋转后，该中心位于顶部（即 -90° 方向）
+            // 当前旋转为 currentRotation，目标旋转应为 targetRotation
+            const targetRotation = currentRotation + 5 * 360 + (360 - (targetIndex + 0.5) * sectorAngle);
+            
+            const startTime = performance.now();
+            const startRotation = currentRotation;
+            const deltaRotation = targetRotation - startRotation;
+
+            function animateStep(timestamp) {
+                const elapsed = timestamp - startTime;
+                const progress = Math.min(elapsed / animationDuration, 1);
+                // 缓出函数 easeOutCubic
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const rotation = startRotation + deltaRotation * eased;
+                rotator.style.transform = `rotate(${rotation}deg)`;
+                currentRotation = rotation;
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateStep);
+                } else {
+                    // 动画结束
+                    currentRotation = rotation;
+                    isSpinning = false;
+                    playWinSound();
+                    const prize = tasks[targetIndex];
+                    resultText.textContent = prize;
+                    modalOverlay.classList.add('active');
+                    saveHistory(prize);
+                    renderHistory();
+                }
+            }
+
+            requestAnimationFrame(animateStep);
+        }
+
+        // ==================== 历史记录 ====================
+        function saveHistory(prize) {
+            const key = 'couple_wheel_history';
+            let history = JSON.parse(localStorage.getItem(key) || '[]');
+            const record = {
+                text: prize,
+                time: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+            };
+            history.unshift(record);
+            if (history.length > 20) history = history.slice(0, 20);
+            localStorage.setItem(key, JSON.stringify(history));
+        }
+
+        function renderHistory() {
+            const key = 'couple_wheel_history';
+            const history = JSON.parse(localStorage.getItem(key) || '[]');
+            if (history.length === 0) {
+                historyList.innerHTML = '<div style="text-align:center;color:#888;font-size:0.85rem;">暂无记录，快去抽一个吧！</div>';
+                return;
+            }
+            historyList.innerHTML = history.map(record => `
+                <div class="history-item">
+                    <span>${record.text}</span>
+                    <span class="history-time">${record.time}</span>
+                </div>
+            `).join('');
+        }
+
+        // ==================== 事件绑定 ====================
+        spinBtn.addEventListener('click', () => {
+            if (isSpinning) return;
+            isSpinning = true;
+            playSpinSound();
+
+            // 随机抽取一个索引（概率均等）
+            const targetIndex = Math.floor(Math.random() * tasks.length);
+            spinWheel(targetIndex);
+        });
+
+        closeModalBtn.addEventListener('click', () => {
+            modalOverlay.classList.remove('active');
+        });
+
+        modalOverlay.addEventListener('click', (e) => {
+            if (e.target === modalOverlay) {
+                modalOverlay.classList.remove('active');
+            }
+        });
+
+        // ==================== 初始化 ====================
+        drawWheel();
+        renderHistory();
+    </script>
+</body>
+</html>
